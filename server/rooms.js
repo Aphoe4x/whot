@@ -59,6 +59,7 @@ export function createRoomManager(opts) {
   const rng = opts.rng || Math.random;
   const now = opts.now || Date.now;
   const rooms = new Map();
+  let lastPurge = 0;
 
   function get(code) {
     return rooms.get(String(code || '').trim().toUpperCase()) || null;
@@ -75,7 +76,7 @@ export function createRoomManager(opts) {
   }
 
   function create(name, rules) {
-    purge();
+    maybePurge();
     let code = makeCode(rng);
     while (rooms.has(code)) code = makeCode(rng);
     const player = { id: makeToken(rng), name: cleanName(name, 'Player 1'), seat: 0, connected: true };
@@ -148,7 +149,13 @@ export function createRoomManager(opts) {
     return room.players.find(function (p) { return p.seat !== player.seat; }) || null;
   }
 
+  function maybePurge() {
+    if (now() - lastPurge < 60 * 1000) return;
+    purge();
+  }
+
   function purge(maxAgeMs) {
+    lastPurge = now();
     const cutoff = now() - (maxAgeMs == null ? 30 * 60 * 1000 : maxAgeMs);
     for (const [code, room] of rooms) {
       const idle = room.players.every(function (p) { return !p.connected; });

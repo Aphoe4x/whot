@@ -20,7 +20,7 @@ Play **Nigerian Whot** in the browser. The classic 54 card game with Hold on, Pi
 | **14** General market | Everyone else picks 1, then you play again |
 | **20** Whot | Wild. Call the shape for the next player |
 
-When the market runs out, everything under the call card is shuffled into a new market. First to empty their hand wins the round; everyone else scores their cards into the pot (stars count double, Whot counts 20).
+When the market runs out, everything under the call card is shuffled into a new market. First to empty their hand wins the round and takes the point. The score runs like a football scoreline, for example 1 - 0, and carries into the next round.
 
 ## House rules
 
@@ -56,6 +56,10 @@ Two ways to play:
 - **GitHub Pages** (`https://aphoe4x.github.io/whot/`) serves the game as static files: single player against the AI works with no server at all, and multiplayer works too because the client falls back to the deployed Render server below.
 
 The engine (`js/engine.js`) is pure ESM with no DOM access, so the exact same rules run in the browser and on the server.
+
+## Realtime
+
+Rooms live in memory and every move is checked by the same engine the browser uses. The server is tuned for many small two-player rooms: WebSocket is tried first with polling as a fallback, per-message deflate is off, messages are capped at 100 KB, static files are cached in memory, idle rooms are purged, and a per-socket throttle stops action spam. Creating or joining a new room releases the previous one so rooms cannot leak.
 
 ## Docker
 

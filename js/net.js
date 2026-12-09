@@ -4,21 +4,38 @@
 // and multiplayer works from any origin. Only if both are unreachable does
 // createNet() reject and the lobby explains itself.
 const REMOTE = 'https://whot-okjn.onrender.com';
+const STATIC_HOSTS = ['aphoe4x.github.io', 'naija-whot.start.ng'];
+const CONNECT = {
+  reconnection: true,
+  transports: ['websocket', 'polling'],
+  upgrade: true,
+  rememberUpgrade: true,
+  timeout: 8000,
+};
 
 export function createNet() {
   return new Promise(function (resolve, reject) {
+    // On a static host there is no local Socket.IO server, so go straight to
+    // the Render server instead of waiting for a local script to 404 first.
+    if (STATIC_HOSTS.indexOf(location.hostname) !== -1) {
+      loadRemote(resolve, reject);
+      return;
+    }
     // Same origin first: works when the Node server or Docker container
-    // serves the page. On GitHub Pages that script 404s, so load the
-    // deployed Render server's client and connect to it cross-origin.
+    // serves the page. If that fails, fall back to the deployed server.
     loadScript('/socket.io/socket.io.js', function () {
-      resolve(wrap(window.io({ reconnection: true })));
+      resolve(wrap(window.io(CONNECT)));
     }, function () {
-      loadScript(REMOTE + '/socket.io/socket.io.js', function () {
-        resolve(wrap(window.io(REMOTE, { reconnection: true })));
-      }, function () {
-        reject(new Error('no server'));
-      });
+      loadRemote(resolve, reject);
     });
+  });
+}
+
+function loadRemote(resolve, reject) {
+  loadScript(REMOTE + '/socket.io/socket.io.js', function () {
+    resolve(wrap(window.io(REMOTE, CONNECT)));
+  }, function () {
+    reject(new Error('no server'));
   });
 }
 

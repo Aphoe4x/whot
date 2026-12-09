@@ -8,6 +8,10 @@ import { Server } from 'socket.io';
 import { createRoomManager, viewFor } from './rooms.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const staticCache = new Map();
+const STATIC_TTL_MS = 5000;
+const ACTION_WINDOW_MS = 1000;
+const ACTION_LIMIT = 12;
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -42,17 +46,26 @@ function serveStatic(req, res) {
       res.end();
       return;
     }
-    try {
-      const body = await readFile(file);
-      res.writeHead(200, {
-        'Content-Type': MIME[extname(path)] || 'application/octet-stream',
-        'Cache-Control': 'no-cache',
-      });
-      res.end(body);
-    } catch {
-      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('Not found');
+    const cached = staticCache.get(file);
+    let body;
+    if (cached && Date.now() - cached.at < STATIC_TTL_MS) {
+      body = cached.body;
+    } else {
+      try {
+        body = await readFile(file);
+        staticCache.set(file, { body: body, at: Date.now() });
+      } catch {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Not found');
+        return;
+      }
     }
+    const isHtml = extname(path) === '.html';
+    res.writeHead(200, {
+      'Content-Type': MIME[extname(path)] || 'application/octet-stream',
+      'Cache-Control': isHtml ? 'no-cache' : 'public, max-age=60',
+    });
+    res.end(body);
   })();
 }
 
@@ -67,6 +80,12 @@ export function startServer(opts) {
   // so both origins are allowed alongside local dev and this service itself.
   const io = new Server(http, {
     serveClient: true,
+    transports: ['websocket', 'polling'],
+    perMessageDeflate: false,
+    maxHttpBufferSize: 100000,
+    pingInterval: 25000,
+    pingTimeout: 20000,
+    connectTimeout: 20000,
     cors: {
       origin: [
         'https://aphoe4x.github.io',
@@ -118,10 +137,24 @@ export function startServer(opts) {
     return seatSock.get(key(room.code, player.seat)) === socket;
   }
 
+  // Drop any room this socket was holding before it creates, joins or resumes
+  // another one. Without this, repeated create calls orphan rooms in memory.
+  function detach(socket, exceptCode) {
+    const now = current(socket);
+    if (!now.room || !now.player) return;
+    if (exceptCode && now.room.code === exceptCode) return;
+    seatSock.delete(key(now.room.code, now.player.seat));
+    manager.leave(now.room, now.player);
+    sendOpponent(now.room, now.player.seat, { connected: false });
+    socket.data.code = null;
+    socket.data.playerId = null;
+  }
+
   io.on('connection', function (socket) {
     socket.on('create', function (payload, ack) {
       const body = payload || {};
       const made = manager.create(body.name, body.rules);
+      detach(socket);
       bind(socket, made.room, made.player);
       reply(ack, { ok: true, code: made.room.code, playerId: made.player.id, seat: made.player.seat });
     });
@@ -129,6 +162,7 @@ export function startServer(opts) {
     socket.on('join', function (payload, ack) {
       const res = manager.join(payload && payload.code, payload && payload.name);
       if (res.error) return reply(ack, res);
+      detach(socket, res.room.code);
       bind(socket, res.room, res.player);
       reply(ack, { ok: true, code: res.room.code, playerId: res.player.id, seat: res.player.seat });
       sendState(res.room); // both seats get the fresh game
@@ -137,6 +171,7 @@ export function startServer(opts) {
     socket.on('resume', function (payload, ack) {
       const res = manager.resume(payload && payload.code, payload && payload.playerId);
       if (res.error) return reply(ack, res);
+      detach(socket, res.room.code);
       bind(socket, res.room, res.player);
       reply(ack, { ok: true, seat: res.player.seat, hasState: !!res.room.state });
       sendOpponent(res.room, res.player.seat, { connected: true });
@@ -144,6 +179,16 @@ export function startServer(opts) {
     });
 
     socket.on('action', function (action, ack) {
+      const nowMs = Date.now();
+      const recent = (socket.data.actionTimes || []).filter(function (t) {
+        return nowMs - t < ACTION_WINDOW_MS;
+      });
+      if (recent.length >= ACTION_LIMIT) {
+        socket.data.actionTimes = recent;
+        return reply(ack, { error: 'Too many moves. Slow down.' });
+      }
+      recent.push(nowMs);
+      socket.data.actionTimes = recent;
       const now = current(socket);
       if (!now.room || !now.player) return reply(ack, { error: 'Not in a room' });
       if (!ownsSeat(socket, now.room, now.player)) return reply(ack, { error: 'Session moved' });
@@ -164,12 +209,7 @@ export function startServer(opts) {
     });
 
     socket.on('leave', function () {
-      const now = current(socket);
-      if (!now.room || !now.player) return;
-      seatSock.delete(key(now.room.code, now.player.seat));
-      manager.leave(now.room, now.player);
-      socket.data.code = null;
-      sendOpponent(now.room, now.player.seat, { connected: false });
+      detach(socket);
     });
 
     socket.on('disconnect', function () {
@@ -182,6 +222,9 @@ export function startServer(opts) {
     });
   });
 
+  const purgeTimer = setInterval(function () { manager.purge(); }, 10 * 60 * 1000);
+  if (purgeTimer.unref) purgeTimer.unref();
+
   return new Promise(function (resolve) {
     http.listen(opts.port == null ? 0 : opts.port, function () {
       resolve({
@@ -189,6 +232,7 @@ export function startServer(opts) {
         io: io,
         port: http.address().port,
         close: function () {
+          clearInterval(purgeTimer);
           return new Promise(function (done) {
             io.close(function () { http.close(done); });
           });

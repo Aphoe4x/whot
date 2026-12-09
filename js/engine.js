@@ -32,7 +32,7 @@ export const RULE_CARDS = [
   { number: 20, name: 'Whot' },
 ];
 
-// Defense: the numbers that can push back on Pick two / Pick three.
+// Defense: the numbers that can defend against Pick two / Pick three.
 export const DEFENDABLE = [
   { number: 2, name: 'Pick two' },
   { number: 5, name: 'Pick three' },
@@ -59,7 +59,7 @@ export function ruleText(rules) {
   const names = leftOut(rules);
   if (names.length) parts.push('Left out of the game: ' + names.join(', ') + '.');
   const noDefend = leftOutDefend(rules);
-  if (noDefend.length) parts.push('Defense is off on ' + noDefend.join(', ') + '.');
+  if (noDefend.length) parts.push('Defending is off on ' + noDefend.join(', ') + '.');
   return parts.join(' ');
 }
 
@@ -269,7 +269,7 @@ export function applyAction(state, action) {
       state.pending.amount = state.pending.number === 2 ? state.pending.chain * 2 : state.pending.chain * 3;
       state.pending.player = adv(1);
       state.turn = state.pending.player;
-      ev.push('Chain! Now pick ' + state.pending.amount + ', ' + state.players[state.pending.player].name);
+      ev.push('Pick grows! ' + state.players[state.pending.player].name + ' now draws ' + state.pending.amount);
       announce(state, p, ev);
       return { ok: true, events: ev };
     }
@@ -299,8 +299,8 @@ export function applyAction(state, action) {
         player: nextIdx,
       };
       ev.push(card.number === 2
-        ? 'Pick two! ' + state.players[nextIdx].name + ' defends with a 2 or picks 2'
-        : 'Pick three! ' + state.players[nextIdx].name + ' defends with a 5 or picks 3');
+        ? 'Pick two! ' + state.players[nextIdx].name + ' can play a 2 to pass it on, or draw 2'
+        : 'Pick three! ' + state.players[nextIdx].name + ' can play a 5 to pass it on, or draw 3');
       next = nextIdx;
     } else {
       next = adv(1);
@@ -312,7 +312,7 @@ export function applyAction(state, action) {
   }
 
   if (action.type === 'draw') {
-    if (state.pending) return fail('Pay the penalty or defend with the matching card', ev);
+    if (state.pending) return fail('Draw the pick or defend with the matching card', ev);
     const count = drawCards(state, p, 1, ev);
     ev.push(count ? p.name + ' went to market' : p.name + ': market empty, pass');
     state.turn = adv(1);
@@ -320,7 +320,7 @@ export function applyAction(state, action) {
   }
 
   if (action.type === 'pay') {
-    if (!state.pending || state.pending.player !== idx) return fail('Nothing to pay', ev);
+    if (!state.pending || state.pending.player !== idx) return fail('Nothing to draw', ev);
     const amount = state.pending.amount;
     const count = drawCards(state, p, amount, ev);
     ev.push(p.name + ' picked ' + count + (count < amount ? ' (market ran out)' : ''));

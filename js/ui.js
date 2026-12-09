@@ -100,7 +100,7 @@ export function render(state, ctx) {
     els.turnPill.className = 'pill turn-foe';
   } else {
     els.turnPill.textContent = state.pending
-      ? (state.rules && state.rules.defend.indexOf(state.pending.number) !== -1 ? 'Push back or pay' : 'Pay')
+      ? (state.rules && state.rules.defend.indexOf(state.pending.number) !== -1 ? 'Defend or draw' : 'Draw the pick')
       : 'Your turn';
     els.turnPill.className = 'pill turn-your';
   }
@@ -111,10 +111,12 @@ export function render(state, ctx) {
     const who = state.pending.number === 2 ? 'Pick two' : 'Pick three';
     const canDefend = state.rules && state.rules.defend.indexOf(state.pending.number) !== -1;
     els.prompt.innerHTML =
-      '<span>' + state.players[1].name + ' played <b>' + who + '</b>.</span>' +
-      '<button class="btn" type="button" id="btnPay">' + (canDefend
-        ? 'Push back or pay ' + state.pending.amount
-        : 'Pay ' + state.pending.amount) + '</button>';
+      '<span>' + state.players[1].name + ' played <b>' + who + '</b>. ' +
+      (canDefend
+        ? 'Play a ' + state.pending.number + ' to pass it on, or draw ' + state.pending.amount + '.'
+        : 'Draw ' + state.pending.amount + '.') +
+      '</span>' +
+      '<button class="btn" type="button" id="btnPay">Draw ' + state.pending.amount + '</button>';
     const pay = $('btnPay');
     if (pay && ctx.onPay) pay.addEventListener('click', ctx.onPay);
   } else {
@@ -345,7 +347,7 @@ function buildDefend() {
     b.type = 'button';
     b.className = 'seg';
     b.dataset.defend = String(d.number);
-    b.textContent = 'Push back on ' + d.name;
+    b.textContent = d.number + ' can defend ' + d.name;
     b.addEventListener('click', function () {
       setDefend(settings.rules.defend.indexOf(d.number) === -1, d.number);
     });
@@ -360,9 +362,12 @@ function paintDefend() {
     b.classList.toggle('is-on', on);
     b.setAttribute('aria-pressed', String(on));
   });
-  els.defendHint.textContent = settings.rules.defend.length === DEFENDABLE.length
-    ? 'On: the next player can throw the same card back.'
-    : 'Off: the next player has to pay the pick instead.';
+  const on = settings.rules.defend.length;
+  els.defendHint.textContent = on === DEFENDABLE.length
+    ? 'On: a 2 answers Pick two and a 5 answers Pick three. The pick passes on and grows each time.'
+    : on === 0
+      ? 'Off: the player hit by a pick draws the cards. Neither pick can be passed on.'
+      : 'Off: the player hit by the turned-off pick draws the cards. The other pick can still be passed on.';
 }
 
 export function setDefend(on, number) {

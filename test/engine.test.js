@@ -83,7 +83,7 @@ console.log('house rules');
   eq(totalCards(plain), 54, 'plain game still deals 54');
 
   eq(ruleText({ exclude: [5, 20], defend: [2, 5] }), 'Left out of the game: 5 Pick three, 20 Whot.', 'rule text lists the cards');
-  eq(ruleText({ defend: [] }), 'Defense is off on Pick two, Pick three.', 'rule text mentions defense off when it is off');
+  eq(ruleText({ defend: [] }), 'Defending is off on Pick two, Pick three.', 'rule text mentions defense off when it is off');
   eq(ruleText({}), '', 'rule text is empty when nothing is left out');
   eq(rulePillText({ exclude: [5, 20] }), 'No 5 or 20', 'pill text is short');
   eq(rulePillText({ exclude: [] }), '', 'pill hidden when nothing is left out');
@@ -97,7 +97,7 @@ console.log('defense');
   eq(createGame({ rng: mulberry32(3), rules: { defend: [] } }).rules.defend.length, 0, 'defend can be switched off');
   eq(normaliseRules({ defend: [5] }).defend.join(','), '5', 'unknown defend numbers are dropped');
 
-  // With defense off, the pick is paid, not defended.
+  // With defense off, the pick is drawn, not defended.
   const st = createGame({ rng: mulberry32(3), rules: { defend: [] } });
   st.pending = { number: 2, amount: 2, chain: 1, player: 1 };
   st.turn = 1;
@@ -246,7 +246,7 @@ console.log('special effects');
   eq(st.pending.amount, 4, 'chain grows to 4');
   eq(st.turn, 0, 'turn returns to attacker');
 
-  // The attacker has no 2 left, so they pay the 4 (3 from market + 1 reshuffled).
+  // The attacker has no 2 left, so they draw the 4 (3 from market + 1 reshuffled).
   res = applyAction(st, { type: 'pay' });
   ok(res.ok, 'pay accepted');
   eq(st.players[0].hand.length, 5, 'paid 4 on top of the 1 card held');

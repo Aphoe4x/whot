@@ -82,42 +82,13 @@ console.log('house rules');
   eq(plain.rules.exclude.length, 0, 'rules default to everything in play');
   eq(totalCards(plain), 54, 'plain game still deals 54');
 
-  eq(ruleText({ exclude: [5, 20], defend: [2, 5] }), 'Left out of the game: 5 Pick three, 20 Whot.', 'rule text lists the cards');
-  eq(ruleText({ defend: [] }), 'Defending is off on Pick two, Pick three.', 'rule text mentions defense off when it is off');
+  eq(ruleText({ exclude: [5, 20] }), 'Left out of the game: 5 Pick three, 20 Whot.', 'rule text lists the cards');
   eq(ruleText({}), '', 'rule text is empty when nothing is left out');
   eq(rulePillText({ exclude: [5, 20] }), 'No 5 or 20', 'pill text is short');
   eq(rulePillText({ exclude: [] }), '', 'pill hidden when nothing is left out');
 }
 
-// ---------- 1c. defense on pick two and pick three ----------
 
-console.log('defense');
-{
-  eq(createGame({ rng: mulberry32(3) }).rules.defend.join(','), '2,5', 'defend is on for both by default');
-  eq(createGame({ rng: mulberry32(3), rules: { defend: [] } }).rules.defend.length, 0, 'defend can be switched off');
-  eq(normaliseRules({ defend: [5] }).defend.join(','), '5', 'unknown defend numbers are dropped');
-
-  // With defense off, the pick is drawn, not defended.
-  const st = createGame({ rng: mulberry32(3), rules: { defend: [] } });
-  st.pending = { number: 2, amount: 2, chain: 1, player: 1 };
-  st.turn = 1;
-  ok(legalCards(st, 1).length === 0, 'nothing to defend with when defense is off');
-  const pay = applyAction(st, { type: 'pay' });
-  ok(pay.ok, 'paying works when defense is off');
-
-  // With defense on, defending still works, and only with the same number.
-  const st2 = createGame({ rng: mulberry32(3), rules: { defend: [2, 5] } });
-  if (!st2.players[1].hand.find(function (c) { return c.number === 2; })) {
-    st2.players[1].hand.push({ id: 'circles-2', suit: 'circles', number: 2 });
-  }
-  st2.pending = { number: 2, amount: 2, chain: 1, player: 1 };
-  st2.turn = 1;
-  ok(legalCards(st2, 1).length > 0, 'defensive cards are the 2s');
-  ok(legalCards(st2, 1).every(function (c) { return c.number === 2; }), 'defensive cards are the 2s only');
-  const two = st2.players[1].hand.find(function (c) { return c.number === 2; });
-  const defend = applyAction(st2, { type: 'play', cardId: two.id });
-  ok(defend.ok, 'defending works when defense is on: ' + (defend.reason || 'ok'));
-}
 
 // ---------- 2. deal and call card ----------
 
@@ -160,10 +131,10 @@ console.log('legal cards');
                  w(1), { callSuit: 'stars' });
   eq(idsOf(legalCards(st2, 0)), 'stars-7', 'after whot only called suit (plus whot) plays');
 
-  // Pending pick-two locks the hand to 2s only.
+  // Pending pick-two means the player must draw.
   const st3 = mk([[c('circles', 2), c('stars', 2), c('triangles', 3)], []],
                  c('circles', 5), { pending: { number: 2, amount: 2, chain: 1, player: 0 } });
-  eq(idsOf(legalCards(st3, 0)), 'circles-2,stars-2', 'pending locks to same-number defense');
+  eq(idsOf(legalCards(st3, 0)), '', 'pending pick means draw only');
 
   // Pending belonging to the other player does not lock this hand.
   const st4 = mk([[c('circles', 3), c('squares', 5)], []],
@@ -223,7 +194,7 @@ console.log('special effects');
   eq(st.market.length, 1, 'market paid out one card');
   eq(st.turn, 0, 'general market player replays');
 
-  // 2 chain: defend with 2, amount grows, then pay.
+  // Pick two: target draws 2.
   st = createGame({ rng: mulberry32(3) });
   st.players[0].hand = [{ id: 'circles-2', suit: 'circles', number: 2 },
                         { id: 'squares-3', suit: 'squares', number: 3 }];
@@ -237,21 +208,15 @@ console.log('special effects');
   res = applyAction(st, { type: 'play', cardId: 'circles-2' });
   ok(res.ok, 'pick two accepted');
   ok(st.pending, 'pending pick two set');
-  eq(st.pending.amount, 2, 'chain starts at 2');
+  eq(st.pending.amount, 2, 'pick two is 2 cards');
   eq(st.turn, 1, 'turn passes to target');
-  eq(legalCards(st, 1).length, 1, 'only the 2 is legal while pending');
+  eq(legalCards(st, 1).length, 0, 'no cards can be played while pending');
 
-  res = applyAction(st, { type: 'play', cardId: 'stars-2' });
-  ok(res.ok, 'defense accepted');
-  eq(st.pending.amount, 4, 'chain grows to 4');
-  eq(st.turn, 0, 'turn returns to attacker');
-
-  // The attacker has no 2 left, so they draw the 4 (3 from market + 1 reshuffled).
   res = applyAction(st, { type: 'pay' });
-  ok(res.ok, 'pay accepted');
-  eq(st.players[0].hand.length, 5, 'paid 4 on top of the 1 card held');
-  eq(st.pending, null, 'pending cleared after pay');
-  eq(st.turn, 1, 'turn moves on after pay');
+  ok(res.ok, 'draw accepted');
+  eq(st.players[1].hand.length, 4, 'picked 2 on top of the 2 cards held');
+  eq(st.pending, null, 'pending cleared after draw');
+  eq(st.turn, 0, 'turn moves on after draw');
 
   // Whot requires a call suit.
   st = createGame({ rng: mulberry32(3) });

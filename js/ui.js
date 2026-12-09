@@ -1,18 +1,32 @@
 // Rendering and input for the Whot table.
-import { SUITS, topOf, legalCards, SPECIAL_NAMES, RULE_CARDS, DEFENDABLE, normaliseRules, rulePillText } from './engine.js';
+import { SUITS, topOf, legalCards, SPECIAL_NAMES, RULE_CARDS, normaliseRules, rulePillText } from './engine.js';
 
 const $ = function (id) { return document.getElementById(id); };
 
 const els = {};
 const SETTINGS_KEY = 'whot.settings';
+const RULES_KEY = 'whot.rules';
 let settings = loadSettings();
+let rules = loadRules();
+
+function loadRules() {
+  try {
+    return normaliseRules(JSON.parse(localStorage.getItem(RULES_KEY)));
+  } catch { return normaliseRules(); }
+}
+
+function saveRules() {
+  try { localStorage.setItem(RULES_KEY, JSON.stringify(rules)); } catch { /* private mode */ }
+}
+
+export function getRules() { return rules; }
 
 function loadSettings() {
-  const fallback = { hints: true, rules: normaliseRules() };
+  const fallback = { hints: true };
   try {
     const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY));
     if (!raw) return fallback;
-    return { hints: raw.hints !== false, rules: normaliseRules(raw.rules) };
+    return { hints: raw.hints !== false };
   } catch { return fallback; }
 }
 
@@ -99,9 +113,7 @@ export function render(state, ctx) {
     els.turnPill.textContent = ctx.busy ? 'Opponent is thinking' : "Opponent's turn";
     els.turnPill.className = 'pill turn-foe';
   } else {
-    els.turnPill.textContent = state.pending
-      ? (state.rules && state.rules.defend.indexOf(state.pending.number) !== -1 ? 'Defend or draw' : 'Draw the pick')
-      : 'Your turn';
+    els.turnPill.textContent = state.pending ? 'Draw the pick' : 'Your turn';
     els.turnPill.className = 'pill turn-your';
   }
 
@@ -109,13 +121,8 @@ export function render(state, ctx) {
   if (state.pending && state.pending.player === 0 && state.phase === 'playing') {
     els.prompt.classList.remove('hidden');
     const who = state.pending.number === 2 ? 'Pick two' : 'Pick three';
-    const canDefend = state.rules && state.rules.defend.indexOf(state.pending.number) !== -1;
     els.prompt.innerHTML =
-      '<span>' + state.players[1].name + ' played <b>' + who + '</b>. ' +
-      (canDefend
-        ? 'Play a ' + state.pending.number + ' to pass it on, or draw ' + state.pending.amount + '.'
-        : 'Draw ' + state.pending.amount + '.') +
-      '</span>' +
+      '<span>' + state.players[1].name + ' played <b>' + who + '</b>. Draw ' + state.pending.amount + '.</span>' +
       '<button class="btn" type="button" id="btnPay">Draw ' + state.pending.amount + '</button>';
     const pay = $('btnPay');
     if (pay && ctx.onPay) pay.addEventListener('click', ctx.onPay);
@@ -300,13 +307,13 @@ function buildChips() {
     b.dataset.number = String(card.number);
     b.textContent = card.number + ' ' + card.name;
     b.addEventListener('click', function () {
-      const exclude = settings.rules.exclude.slice();
+      const exclude = rules.exclude.slice();
       const at = exclude.indexOf(card.number);
       if (at === -1) exclude.push(card.number);
       else exclude.splice(at, 1);
-      settings.rules = normaliseRules({ exclude: exclude });
+      rules = normaliseRules({ exclude: exclude });
       paintChips();
-      saveSettings();
+      saveRules();
     });
     els.ruleChoices.appendChild(b);
   });
@@ -315,7 +322,7 @@ function buildChips() {
 
 function paintChips() {
   Array.prototype.forEach.call(els.ruleChoices.children, function (b) {
-    const off = settings.rules.exclude.indexOf(Number(b.dataset.number)) !== -1;
+    const off = rules.exclude.indexOf(Number(b.dataset.number)) !== -1;
     b.classList.toggle('off', off);
     b.setAttribute('aria-pressed', String(!off));
   });
@@ -338,47 +345,7 @@ export function setHints(on) {
   saveSettings();
 }
 
-/* ---------- defense on pick two and pick three ---------- */
 
-function buildDefend() {
-  els.defend.innerHTML = '';
-  DEFENDABLE.forEach(function (d) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'seg';
-    b.dataset.defend = String(d.number);
-    b.textContent = d.number + ' can defend ' + d.name;
-    b.addEventListener('click', function () {
-      setDefend(settings.rules.defend.indexOf(d.number) === -1, d.number);
-    });
-    els.defend.appendChild(b);
-  });
-  paintDefend();
-}
-
-function paintDefend() {
-  Array.prototype.forEach.call(els.defend.children, function (b) {
-    const on = settings.rules.defend.indexOf(Number(b.dataset.defend)) !== -1;
-    b.classList.toggle('is-on', on);
-    b.setAttribute('aria-pressed', String(on));
-  });
-  const on = settings.rules.defend.length;
-  els.defendHint.textContent = on === DEFENDABLE.length
-    ? 'On: a 2 answers Pick two and a 5 answers Pick three. The pick passes on and grows each time.'
-    : on === 0
-      ? 'Off: the player hit by a pick draws the cards. Neither pick can be passed on.'
-      : 'Off: the player hit by the turned-off pick draws the cards. The other pick can still be passed on.';
-}
-
-export function setDefend(on, number) {
-  const defend = settings.rules.defend.slice();
-  const at = defend.indexOf(number);
-  if (on) { if (at === -1) defend.push(number); }
-  else if (at !== -1) defend.splice(at, 1);
-  settings.rules = normaliseRules({ exclude: settings.rules.exclude, defend: defend });
-  paintDefend();
-  saveSettings();
-}
 
 export function init(cb) {
   ['scoreYou', 'scoreFoe', 'foeName', 'foeCount', 'foeHand', 'think', 'marketCount', 'market',
@@ -386,7 +353,7 @@ export function init(cb) {
    'roundModal', 'roundTitle', 'roundText', 'roundScores', 'btnNext', 'btnShare', 'rulesModal', 'toast',
    'btnRules', 'btnRulesClose', 'btnNew', 'lobbyModal', 'lobbyChoice', 'waiting', 'waitCode',
    'btnCreate', 'btnJoin', 'btnLocal', 'btnCancelWait', 'joinCode', 'joinName', 'lobbyMsg',
-   'roomPill', 'roomCodeTxt', 'rulePill', 'difficulty', 'diffHint', 'ruleChoices', 'defend', 'defendHint'].forEach(function (id) { els[id] = $(id); });
+   'roomPill', 'roomCodeTxt', 'rulePill', 'difficulty', 'diffHint', 'ruleChoices'].forEach(function (id) { els[id] = $(id); });
 
   els.market.addEventListener('click', function () { cb.onDraw(); });
   els.btnNew.addEventListener('click', function () { cb.onNew(); });
@@ -407,7 +374,6 @@ export function init(cb) {
 
   buildChips();
   paintDifficulty();
-  buildDefend();
 
   els.myHand.addEventListener('click', function (e) {
     const btn = e.target.closest('button.card');

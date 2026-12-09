@@ -28,15 +28,8 @@ export function aiChoose(state, rng) {
   const n = state.players.length;
   const foe = state.players[(idx + 1) % n];
 
-  // Facing a pick two / pick three chain.
+  // Facing a pick two / pick three, draw the pick.
   if (state.pending && state.pending.player === idx) {
-    const defenses = me.hand.filter(function (c) { return c.number === state.pending.number; });
-    if (defenses.length) {
-      // Defending is always free, so always defend. Play the cheapest one.
-      let pick = defenses[0];
-      for (const c of defenses) if (c.number < pick.number) pick = c;
-      return { type: 'play', cardId: pick.id };
-    }
     return { type: 'pay' };
   }
 

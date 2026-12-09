@@ -14,8 +14,8 @@ Play **Nigerian Whot** in the browser. The classic 54 card game with Hold on, Pi
 | Card | Effect |
 | --- | --- |
 | **1** Hold on | You play again |
-| **2** Pick two | The next player draws 2, or plays another 2 to pass it on. Each pass adds 2 |
-| **5** Pick three | Same with 5s. Each pass adds 3 |
+| **2** Pick two | The next player draws 2 |
+| **5** Pick three | The next player draws 3 |
 | **8** Suspension | Next player misses a turn. A **star 8** misses two players (3+ players) |
 | **14** General market | Everyone else picks 1, then you play again |
 | **20** Whot | Wild. Call the shape for the next player |
@@ -33,9 +33,6 @@ in the room.
 - **Cards in play**: turn a special card off, such as **5 Pick three** or
   **20 Whot**, to leave it out of the deck. Once off, the card is not in
   play for either player.
-- **Defending**: turn Pick two or Pick three off and the player hit must draw
-  the cards instead of being able to pass the pick on with the same number.
-
 ## Phases
 
 1. **Rules + board**: pure rules engine, playable table against a simple AI. Shipped.

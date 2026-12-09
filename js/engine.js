@@ -32,35 +32,22 @@ export const RULE_CARDS = [
   { number: 20, name: 'Whot' },
 ];
 
-// Defense: the numbers that can defend against Pick two / Pick three.
-export const DEFENDABLE = [
-  { number: 2, name: 'Pick two' },
-  { number: 5, name: 'Pick three' },
-];
-
-// House rules = { exclude: [5, 20], defend: [2, 5] }. Unknown numbers are
-// dropped, so a client cannot ask for a card or a rule the engine doesn't know.
+// House rules = { exclude: [5, 20] }. Unknown numbers are dropped, so a
+// client cannot ask for a card the engine doesn't know.
 export function normaliseRules(rules) {
   const asked = (rules && rules.exclude) || [];
   const exclude = [];
   RULE_CARDS.forEach(function (r) {
     if (asked.indexOf(r.number) !== -1 && exclude.indexOf(r.number) === -1) exclude.push(r.number);
   });
-  const defendAsked = (rules && rules.defend) || null;
-  const defend = DEFENDABLE.filter(function (d) {
-    return defendAsked ? defendAsked.indexOf(d.number) !== -1 : true;
-  }).map(function (d) { return d.number; });
-  return { exclude: exclude, defend: defend };
+  return { exclude: exclude };
 }
 
 // Plain English for the log.
 export function ruleText(rules) {
-  const parts = [];
   const names = leftOut(rules);
-  if (names.length) parts.push('Left out of the game: ' + names.join(', ') + '.');
-  const noDefend = leftOutDefend(rules);
-  if (noDefend.length) parts.push('Defending is off on ' + noDefend.join(', ') + '.');
-  return parts.join(' ');
+  if (!names.length) return '';
+  return 'Left out of the game: ' + names.join(', ') + '.';
 }
 
 // Short form for the pill in the top bar: "No 5 or 20".
@@ -74,12 +61,6 @@ function leftOut(rules) {
   const exclude = (rules && rules.exclude) || [];
   return RULE_CARDS.filter(function (r) { return exclude.indexOf(r.number) !== -1; })
     .map(function (r) { return r.number + ' ' + r.name; });
-}
-
-function leftOutDefend(rules) {
-  if (!rules || rules.defend == null) return [];
-  return DEFENDABLE.filter(function (d) { return rules.defend.indexOf(d.number) === -1; })
-    .map(function (d) { return d.name; });
 }
 
 export function shuffle(arr, rng) {
@@ -134,11 +115,8 @@ export function handValue(hand) {
 export function legalCards(state, idx) {
   const hand = state.players[idx].hand;
   if (state.pending && state.pending.player === idx) {
-    // Facing a pick two / pick three: only same-number defense cards are
-    // allowed, and only when the table allows defending at all.
-    const defendOn = !state.rules || state.rules.defend.indexOf(state.pending.number) !== -1;
-    if (!defendOn) return [];
-    return hand.filter(function (c) { return c.number === state.pending.number; });
+    // Facing a pick two / pick three, the only way out is to draw the pick.
+    return [];
   }
   const top = topOf(state);
   if (!top) return hand.slice();
@@ -263,17 +241,6 @@ export function applyAction(state, action) {
       return { ok: true, events: ev };
     }
 
-    // Defending a pick two / pick three chain.
-    if (state.pending && card.number === state.pending.number) {
-      state.pending.chain += 1;
-      state.pending.amount = state.pending.number === 2 ? state.pending.chain * 2 : state.pending.chain * 3;
-      state.pending.player = adv(1);
-      state.turn = state.pending.player;
-      ev.push('Pick grows! ' + state.players[state.pending.player].name + ' now draws ' + state.pending.amount);
-      announce(state, p, ev);
-      return { ok: true, events: ev };
-    }
-
     state.pending = null;
     let next;
 
@@ -299,8 +266,8 @@ export function applyAction(state, action) {
         player: nextIdx,
       };
       ev.push(card.number === 2
-        ? 'Pick two! ' + state.players[nextIdx].name + ' can play a 2 to pass it on, or draw 2'
-        : 'Pick three! ' + state.players[nextIdx].name + ' can play a 5 to pass it on, or draw 3');
+        ? 'Pick two! ' + state.players[nextIdx].name + ' draws 2'
+        : 'Pick three! ' + state.players[nextIdx].name + ' draws 3');
       next = nextIdx;
     } else {
       next = adv(1);
@@ -312,7 +279,7 @@ export function applyAction(state, action) {
   }
 
   if (action.type === 'draw') {
-    if (state.pending) return fail('Draw the pick or defend with the matching card', ev);
+    if (state.pending) return fail('Draw the pick first', ev);
     const count = drawCards(state, p, 1, ev);
     ev.push(count ? p.name + ' went to market' : p.name + ': market empty, pass');
     state.turn = adv(1);

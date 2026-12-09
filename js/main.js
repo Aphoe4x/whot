@@ -14,49 +14,11 @@ let net = null;
 let session = null; // {code, playerId} kept for reconnect + refresh resume
 let roundShown = false;
 
-/* ---------- local game: resume after a refresh ---------- */
-
-const LOCAL_KEY = 'whot.local';
-
-// The local state is written on every render, so refreshing mid-game picks
-// the game back up where it stopped instead of dealing a new one.
-function saveLocal() {
-  if (!state) return;
-  try { sessionStorage.setItem(LOCAL_KEY, JSON.stringify(state)); } catch { /* private mode */ }
-}
-
-function loadLocal() {
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(LOCAL_KEY) || '');
-    if (!saved || saved.phase !== 'playing' || !Array.isArray(saved.players)) return null;
-    if (!Array.isArray(saved.players[0].hand)) return null;
-    return saved;
-  } catch { return null; }
-}
-
-function restoreLocal() {
-  const saved = loadLocal();
-  if (!saved) return false;
-  state = saved;
-  mode = 'local';
-  view = null;
-  roundShown = false;
-  ui.setOnline(false);
-  ui.setRoomCode(null);
-  ui.hideLobby();
-  saveLocal();
-  maybeAI();
-  return true;
-}
-
 /* ---------- rendering ---------- */
 
 function renderAll() {
   if (mode === 'online') renderOnline();
-  else {
-    renderLocal();
-    saveLocal();
-  }
+  else renderLocal();
 }
 
 function renderLocal() {
@@ -127,7 +89,7 @@ function nextRound() {
 
 function newGame() {
   const settings = ui.getSettings();
-  state = createGame({ rules: settings.rules });
+  state = createGame({ rules: ui.getRules() });
   const lines = ['Fresh table. Good luck.'];
   const rulesLine = ruleText(state.rules);
   if (rulesLine) lines.push(rulesLine);
@@ -241,7 +203,7 @@ function giveUpSession(msg) {
 
 function createRoom() {
   ensureNet().then(function (n) {
-    return n.create(ui.lobbyName(), ui.getSettings().rules);
+    return n.create(ui.lobbyName(), ui.getRules());
   }).then(function (ack) {
     if (!ack || ack.error) { ui.lobbyError((ack && ack.error) || 'Could not create a room'); return; }
     saveSession({ code: ack.code, playerId: ack.playerId });
@@ -354,34 +316,11 @@ async function boot() {
     onLocal: onLocal,
     onCancelWait: cancelWait,
   });
-  // A saved playing game resumes first: refresh continues where you stopped.
-  if (restoreLocal()) {
-    return;
-  }
-
+  // A refresh should land on the setup panel, not jump straight into a game.
+  try { sessionStorage.removeItem('whot.local'); } catch { /* private mode */ }
+  clearSession();
   newGame();
-
-  const saved = loadSession();
-  if (saved && saved.code && saved.playerId) {
-    try {
-      const n = await ensureNet();
-      const ack = await n.resume(saved.code, saved.playerId);
-      if (ack && ack.error) {
-        giveUpSession();
-      } else {
-        n.setSession(saved);
-        saveSession(saved); // promote the fallback copy into this tab
-        ui.setRoomCode(saved.code);
-        if (!ack.hasState) ui.showWaiting(saved.code);
-        // with a live game the server pushes state right after the ack
-      }
-    } catch {
-      clearSession();
-      ui.showLobby();
-    }
-  } else {
-    ui.showLobby();
-  }
+  ui.showLobby();
 }
 
 boot();

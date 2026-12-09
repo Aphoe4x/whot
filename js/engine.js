@@ -174,16 +174,9 @@ function announce(state, player, ev) {
 function endRound(state, winnerIdx, ev) {
   state.phase = 'ended';
   state.winner = winnerIdx;
-  let penalty = 0;
-  state.players.forEach(function (pl, i) {
-    if (i !== winnerIdx) {
-      const v = handValue(pl.hand);
-      state.scores[i] += v;
-      penalty += v;
-    }
-  });
+  state.scores[winnerIdx] += 1;
   const w = state.players[winnerIdx];
-  ev.push(w.name + ' wins the round!' + (penalty ? ' +' + penalty + ' penalty points' : ''));
+  ev.push(w.name + ' wins the round!');
 }
 
 export function createGame(opts) {

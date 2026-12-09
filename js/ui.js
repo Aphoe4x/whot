@@ -201,13 +201,13 @@ function closeSuit(suit) {
 
 export function showRound(state, onNext) {
   const youWon = state.winner === 0;
+  const you = state.scores[0];
+  const foe = state.scores[1];
   els.roundTitle.textContent = youWon ? 'You win the round!' : 'Opponent wins the round';
-  els.roundText.textContent = youWon
-    ? 'Opponent takes ' + state.scores[1] + ' penalty points.'
-    : 'You take ' + state.scores[0] + ' penalty points.';
+  els.roundText.textContent = 'Score: You ' + you + ' - ' + foe + ' Opponent';
   els.roundScores.innerHTML =
-    '<div class="' + (youWon ? 'win' : '') + '"><span>You</span><b>' + state.scores[0] + '</b></div>' +
-    '<div class="' + (!youWon ? 'win' : '') + '"><span>Opponent</span><b>' + state.scores[1] + '</b></div>';
+    '<div class="' + (youWon ? 'win' : '') + '"><span>You</span><b>' + you + '</b></div>' +
+    '<div class="' + (!youWon ? 'win' : '') + '"><span>Opponent</span><b>' + foe + '</b></div>';
   const shareText = youWon
     ? 'I just won a round of Nigerian Whot on start.ng. Can you beat me?'
     : 'Nigerian Whot just beat me on start.ng. Can you do better?';

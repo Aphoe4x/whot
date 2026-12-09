@@ -125,12 +125,12 @@ console.log('room manager');
   ok(early.error, 'next round refused while playing: ' + (early.error || 'none'));
   a.room.state.phase = 'ended';
   a.room.state.winner = 0;
-  a.room.state.scores = [0, 39];
+  a.room.state.scores = [2, 1];
   const again = mgr.nextRound(a.room);
   ok(!again.error, 'next round accepted when ended: ' + (again.error || 'ok'));
   eq(a.room.state.phase, 'playing', 'fresh round is live');
-  eq(a.room.state.scores[0], 0, 'score carried for seat 0');
-  eq(a.room.state.scores[1], 39, 'score carried for seat 1');
+  eq(a.room.state.scores[0], 2, 'win carried for seat 0');
+  eq(a.room.state.scores[1], 1, 'win carried for seat 1');
 
   // Resume by token, reject strangers.
   const back = mgr.resume(a.room.code, b.player.id);

@@ -299,11 +299,15 @@ console.log('winning and scoring');
   ok(res.ok, 'winning play accepted');
   eq(st.phase, 'ended', 'round ends');
   eq(st.winner, 0, 'player 0 wins');
-  eq(st.scores[1], 39, 'loser scored 14 + 20 + 5 = 39');
-  eq(st.scores[0], 0, 'winner gains nothing');
+  eq(st.scores[0], 1, 'winner takes the round');
+  eq(st.scores[1], 0, 'loser stays at zero');
 
   eq(handValue([{ id: 'stars-4', suit: 'stars', number: 4 }]), 8, 'stars double in hand value');
   eq(handValue([{ id: 'whot-3', suit: 'whot', number: 20 }]), 20, 'whot counts 20');
+
+  const carried = createGame({ carryScores: st.scores, rng: mulberry32(6) });
+  eq(carried.scores[0], 1, 'win carries into the next round');
+  eq(carried.scores[1], 0, 'loser still has no win');
 
   const after = applyAction(st, { type: 'draw' });
   ok(!after.ok, 'no actions after round ends');

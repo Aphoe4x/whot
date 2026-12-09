@@ -86,7 +86,7 @@ export function render(state, ctx) {
   if (top && top.number === 20 && state.callSuit) {
     els.callPill.classList.remove('hidden');
     els.callPill.className = 'pill call';
-    els.callPill.innerHTML = 'Call: ' + glyph(state.callSuit).replace('<svg', '<svg style="width:14px;height:14px;vertical-align:-2px"') + ' ' + state.callSuit;
+    els.callPill.innerHTML = 'Call: ' + glyph(state.callSuit).replace('<svg', '<svg class="call-glyph"') + ' ' + state.callSuit;
   } else {
     els.callPill.classList.add('hidden');
   }

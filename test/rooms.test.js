@@ -143,6 +143,14 @@ console.log('room manager');
   eq(a.room.players.length, 1, 'leaving frees the seat');
   mgr.leave(a.room, a.player);
   ok(!mgr.get(a.room.code), 'empty room deleted');
+
+  // The default RNG is the OS crypto source, not Math.random.
+  const secure = createRoomManager();
+  const one = secure.create('A');
+  const two = secure.create('B');
+  ok(/^[a-f0-9]{24}$/.test(one.player.id), 'player token is 24 hex chars');
+  ok(one.player.id !== two.player.id, 'tokens are unique');
+  ok(/^[A-HJ-NP-Z2-9]{6}$/.test(one.room.code), 'room code uses the safe alphabet');
 }
 
 // ---------- 2. live two-client socket test ----------
@@ -165,6 +173,22 @@ console.log('live server');
     eq(leak1.status, 404, 'server source not served');
     const leak2 = await fetch(url + '/test/engine.test.js');
     eq(leak2.status, 404, 'tests not served');
+
+    // Security headers and the health check.
+    eq(home.headers.get('x-content-type-options'), 'nosniff', 'static response sets nosniff');
+    eq(home.headers.get('x-frame-options'), 'DENY', 'static response blocks framing');
+    const csp = home.headers.get('content-security-policy') || '';
+    ok(csp.indexOf("frame-ancestors 'none'") !== -1, 'CSP blocks framing');
+    ok(csp.indexOf('https://whot-okjn.onrender.com') !== -1, 'CSP allows the game server');
+
+    const health = await fetch(url + '/healthz');
+    eq(health.status, 200, 'health endpoint responds');
+    const healthBody = await health.json();
+    ok(healthBody.ok === true && typeof healthBody.rooms === 'number',
+       'health payload: ' + JSON.stringify(healthBody));
+
+    const bad = await fetch(url + '/%E0%A4%A');
+    eq(bad.status, 400, 'malformed URL is a clean 400');
 
     // CORS: the GitHub Pages build handshakes cross-origin, strangers do not.
     const hs = '/socket.io/?EIO=4&transport=polling';

@@ -1,8 +1,24 @@
 // Pure room and realtime game logic. No sockets, no DOM: the transport
 // (server/index.js) owns connections, this owns the game.
+import { randomBytes } from 'node:crypto';
 import { createGame, applyAction, normaliseRules } from '../js/engine.js';
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no I, O, 0, 1
+
+// Fresh entropy from the OS, drawn in small batches. Room codes and player
+// tokens are guessable if they come from Math.random, and the token is the
+// only proof that a reconnect owns its seat.
+function makeSecureRng() {
+  let pool = randomBytes(256);
+  let at = 0;
+  return function () {
+    if (at >= pool.length) {
+      pool = randomBytes(256);
+      at = 0;
+    }
+    return pool[at++] / 256;
+  };
+}
 
 function makeCode(rng) {
   let code = '';
@@ -56,7 +72,7 @@ export function viewFor(state, mySeat) {
 
 export function createRoomManager(opts) {
   opts = opts || {};
-  const rng = opts.rng || Math.random;
+  const rng = opts.rng || makeSecureRng();
   const now = opts.now || Date.now;
   const rooms = new Map();
   let lastPurge = 0;

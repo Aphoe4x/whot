@@ -144,6 +144,23 @@ console.log('room manager');
   mgr.leave(a.room, a.player);
   ok(!mgr.get(a.room.code), 'empty room deleted');
 
+  // Per-IP active room cap and global idle-room eviction.
+  const capped = createRoomManager({ rng: mulberry32(9), maxRooms: 2 });
+  const c1 = capped.create('A', null, { ip: '1.1.1.1' });
+  const c2 = capped.create('B', null, { ip: '1.1.1.1' });
+  ok(!c1.error && !c2.error, 'rooms under cap are allowed');
+  eq(capped.countRoomsForIp('1.1.1.1'), 2, 'active rooms counted per IP');
+  capped.leave(c1.room, c1.player);
+  capped.leave(c2.room, c2.player);
+  eq(capped.countRoomsForIp('1.1.1.1'), 0, 'closed rooms no longer count');
+
+  const evict = createRoomManager({ rng: mulberry32(10), maxRooms: 1 });
+  const e1 = evict.create('A', null, { ip: '2.2.2.2' });
+  evict.disconnect(e1.room, e1.player); // idle, safe to evict
+  const e2 = evict.create('B', null, { ip: '3.3.3.3' });
+  ok(!e2.error, 'new room can evict an idle room at the cap');
+  ok(!evict.get(e1.room.code), 'idle room was evicted');
+
   // The default RNG is the OS crypto source, not Math.random.
   const secure = createRoomManager();
   const one = secure.create('A');
@@ -273,6 +290,44 @@ console.log('live server');
     failed++;
     console.error('  FAIL: live test threw: ' + err.message);
   } finally {
+    await srv.close();
+  }
+}
+
+// ---------- 3. abuse limits ----------
+console.log('abuse limits');
+{
+  const srv = await startServer({
+    port: 0,
+    rng: mulberry32(77),
+    maxRooms: 1,
+    maxRoomsPerIp: 1,
+    maxSocketsPerIp: 3,
+    createLimit: { windowMs: 60000, max: 1, blockMs: 60000 },
+    joinFailLimit: { windowMs: 60000, max: 1, blockMs: 60000 },
+  });
+  const url = 'http://localhost:' + srv.port;
+  const opts = { reconnection: false, timeout: 3000, transports: ['websocket'] };
+  const a = connect(url, opts);
+  const b = connect(url, opts);
+  const c = connect(url, opts);
+  try {
+    const first = await new Promise(function (res) { a.emit('create', { name: 'A' }, res); });
+    ok(first.ok, 'first create allowed: ' + JSON.stringify(first));
+    const second = await new Promise(function (res) { b.emit('create', { name: 'B' }, res); });
+    ok(second.error && /already have|Too many|busy/i.test(second.error),
+       'second create blocked: ' + (second.error || 'none'));
+
+    // Failed joins are throttled.
+    const j1 = await new Promise(function (res) { c.emit('join', { code: 'BAD001', name: 'C' }, res); });
+    ok(j1.error === 'Room not found', 'bad join returns not found: ' + (j1.error || 'none'));
+    const j2 = await new Promise(function (res) { c.emit('join', { code: 'BAD002', name: 'C' }, res); });
+    ok(j2.error && /Too many attempts/i.test(j2.error), 'repeated bad joins throttled: ' + (j2.error || 'none'));
+  } catch (err) {
+    failed++;
+    console.error('  FAIL: abuse limit test threw: ' + err.message);
+  } finally {
+    a.close(); b.close(); c.close();
     await srv.close();
   }
 }

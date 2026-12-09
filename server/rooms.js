@@ -74,6 +74,7 @@ export function createRoomManager(opts) {
   opts = opts || {};
   const rng = opts.rng || makeSecureRng();
   const now = opts.now || Date.now;
+  const maxRooms = opts.maxRooms == null ? 2000 : opts.maxRooms;
   const rooms = new Map();
   let lastPurge = 0;
 
@@ -91,11 +92,49 @@ export function createRoomManager(opts) {
     return room.state;
   }
 
-  function create(name, rules) {
+  // Drop the oldest room nobody is connected to. Used when the global cap is
+  // reached, so a new table can start without memory growing forever.
+  function evictIdle() {
+    let oldestCode = null;
+    let oldestAt = Infinity;
+    for (const [code, room] of rooms) {
+      const idle = room.players.every(function (p) { return !p.connected; });
+      if (idle && room.createdAt < oldestAt) {
+        oldestAt = room.createdAt;
+        oldestCode = code;
+      }
+    }
+    if (oldestCode == null) return false;
+    rooms.delete(oldestCode);
+    return true;
+  }
+
+  // Active rooms this IP is sitting in. Disconnected seats do not count, so a
+  // dropped connection does not lock the player out of a fresh table.
+  function countRoomsForIp(ip) {
+    if (!ip) return 0;
+    let count = 0;
+    for (const room of rooms.values()) {
+      const mine = room.players.some(function (p) { return p.ip === ip && p.connected; });
+      if (mine) count++;
+    }
+    return count;
+  }
+
+  function create(name, rules, meta) {
     maybePurge();
+    if (rooms.size >= maxRooms && !evictIdle()) {
+      return { error: 'The server is busy. Try again in a moment.' };
+    }
     let code = makeCode(rng);
     while (rooms.has(code)) code = makeCode(rng);
-    const player = { id: makeToken(rng), name: cleanName(name, 'Player 1'), seat: 0, connected: true };
+    const player = {
+      id: makeToken(rng),
+      name: cleanName(name, 'Player 1'),
+      seat: 0,
+      connected: true,
+      ip: (meta && meta.ip) || null,
+    };
     const room = {
       code: code,
       players: [player],
@@ -107,13 +146,19 @@ export function createRoomManager(opts) {
     return { room: room, player: player };
   }
 
-  function join(code, name) {
+  function join(code, name, meta) {
     const room = get(code);
     if (!room) return { error: 'Room not found' };
     if (room.players.length >= 2) return { error: 'Room is full' };
     if (room.state && room.state.phase !== 'ended') return { error: 'Game already in progress' };
     if (room.state) room.state = null; // stale round left by a player who left
-    const player = { id: makeToken(rng), name: cleanName(name, 'Player 2'), seat: 1, connected: true };
+    const player = {
+      id: makeToken(rng),
+      name: cleanName(name, 'Player 2'),
+      seat: 1,
+      connected: true,
+      ip: (meta && meta.ip) || null,
+    };
     room.players.push(player);
     start(room);
     return { room: room, player: player };
@@ -192,5 +237,6 @@ export function createRoomManager(opts) {
     disconnect: disconnect,
     opponent: opponent,
     purge: purge,
+    countRoomsForIp: countRoomsForIp,
   };
 }
